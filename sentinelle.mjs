@@ -18,6 +18,7 @@ import { decider, etatVide } from './etat.mjs'
 import { canalTelegram } from './telegram.mjs'
 import { CONTROLES } from './messages.mjs'
 import { battementActif } from './config.mjs'
+import { lireEtatIngenieur } from './ingenieur.mjs'
 
 const essai = process.argv.includes('--essai')
 const fichier = process.env.ETAT_FICHIER || 'etat/etat.json'
@@ -39,12 +40,14 @@ const entier = (v, defaut, min, max) => {
 async function main() {
   const tours = entier(process.env.TOURS, 1, 1, 10)
   const intervalleMs = entier(process.env.INTERVALLE_S, 60, 10, 300) * 1000
+  // État de l'Ingénieur (dépense du mois, pause) : lu une fois par réveil ; une lecture ratée ne gêne rien.
+  const ingenieur = await lireEtatIngenieur(process.env).catch(() => ({ installe: true, lisible: false }))
   let echecs = 0
   for (let i = 0; i < tours; i += 1) {
     const debut = Date.now()
     if (tours > 1) console.log(`\n=== Tour ${i + 1} sur ${tours} ===`)
     try {
-      echecs += await unTour()
+      echecs += await unTour(ingenieur)
     } catch (e) {
       // Un tour qui plante ne doit pas arrêter les suivants.
       echecs += 1
@@ -56,7 +59,7 @@ async function main() {
   process.exitCode = echecs ? 1 : 0
 }
 
-async function unTour() {
+async function unTour(ingenieur) {
   const maintenant = new Date().toISOString()
   const resultats = await tourDeControle()
 
@@ -70,7 +73,7 @@ async function unTour() {
   if (!telegram.actif) console.log(essai ? '\nMode essai : aucun message ne part.' : '\nTelegram non configuré : aucun message ne part.')
 
   const etatAvant = await lireEtat()
-  const { etat, actions } = decider(etatAvant, resultats, maintenant, { battementInstalle: battementActif() })
+  const { etat, actions } = decider(etatAvant, resultats, maintenant, { battementInstalle: battementActif(), ingenieur })
   let echecs = 0
 
   for (const a of actions) {

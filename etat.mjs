@@ -7,7 +7,8 @@
 //  - panne qui dure : un rappel par heure au plus ;
 //  - réglé : le message est modifié en « RÉGLÉ » + une courte réponse « Réglé » (une modification seule ne fait pas sonner) ;
 //  - lenteurs : jamais d'alerte immédiate, comptées pour le bilan du matin ;
-//  - bilan du matin : une fois par jour, à partir de l'heure prévue.
+//  - bilan du matin : une fois par jour, à partir de l'heure prévue (avec la dépense du mois de l'Ingénieur) ;
+//  - Ingénieur en pause (solde ou plafond) : la panne est signalée comme d'habitude, avec la mention de la pause.
 
 import { CONFIG } from './config.mjs'
 import { texteRouge, texteRegle, texteRappel, texteNouveau, texteRegleCourt, texteBilan, jourLocal, heureLocaleNombre } from './messages.mjs'
@@ -23,7 +24,7 @@ export function normaliser(etat) {
 
 // Rend { etat, actions } ; chaque action : { type: 'envoyer' | 'modifier' | 'repondre', texte, retenir? }.
 // 'modifier' et 'repondre' visent le message de l'incident en cours (son numéro est dans etat.incident.messageId).
-export function decider(etatAvant, resultats, maintenant, { battementInstalle = false } = {}) {
+export function decider(etatAvant, resultats, maintenant, { battementInstalle = false, ingenieur = null } = {}) {
   const etat = structuredClone(normaliser(etatAvant))
   const actions = []
   const pannes = resultats.filter((c) => !c.ok && !c.neutre)
@@ -36,7 +37,7 @@ export function decider(etatAvant, resultats, maintenant, { battementInstalle = 
   const inc = etat.incident
   if (pannes.length && !inc) {
     etat.incident = { depuis: maintenant, messageId: null, pannes: pannes.map((c) => c.id), signature: signature(pannes), dernierRappel: maintenant }
-    actions.push({ type: 'envoyer', texte: texteRouge(etat.incident, pannes, maintenant), retenir: true })
+    actions.push({ type: 'envoyer', texte: texteRouge(etat.incident, pannes, maintenant, ingenieur), retenir: true })
   } else if (pannes.length && inc) {
     const nouveaux = pannes.map((c) => c.id).filter((id) => !inc.pannes.includes(id))
     const change = signature(pannes) !== inc.signature
@@ -44,13 +45,13 @@ export function decider(etatAvant, resultats, maintenant, { battementInstalle = 
     inc.signature = signature(pannes)
     if (!inc.messageId) {
       // Le premier envoi avait échoué : on renvoie le message complet.
-      actions.push({ type: 'envoyer', texte: texteRouge(inc, pannes, maintenant), retenir: true })
+      actions.push({ type: 'envoyer', texte: texteRouge(inc, pannes, maintenant, ingenieur), retenir: true })
       inc.dernierRappel = maintenant
     } else if (change) {
-      actions.push({ type: 'modifier', texte: texteRouge(inc, pannes, maintenant) })
+      actions.push({ type: 'modifier', texte: texteRouge(inc, pannes, maintenant, ingenieur) })
       if (nouveaux.length) actions.push({ type: 'repondre', texte: texteNouveau(nouveaux) })
     } else if (Date.parse(maintenant) - Date.parse(inc.dernierRappel) >= CONFIG.rappelToutesLesMin * 60_000) {
-      actions.push({ type: 'modifier', texte: texteRouge(inc, pannes, maintenant) })
+      actions.push({ type: 'modifier', texte: texteRouge(inc, pannes, maintenant, ingenieur) })
       actions.push({ type: 'repondre', texte: texteRappel(inc, maintenant) })
       inc.dernierRappel = maintenant
     }
@@ -68,7 +69,7 @@ export function decider(etatAvant, resultats, maintenant, { battementInstalle = 
   // Bilan du matin : une fois par jour local, à partir de l'heure prévue.
   const jour = jourLocal(maintenant)
   if (heureLocaleNombre(maintenant) >= CONFIG.heureBilan && etat.bilan.dernier !== jour) {
-    actions.push({ type: 'envoyer', texte: texteBilan(etat.bilan, maintenant, battementInstalle, etat.incident), bilan: true })
+    actions.push({ type: 'envoyer', texte: texteBilan(etat.bilan, maintenant, battementInstalle, etat.incident, ingenieur), bilan: true })
     etat.bilan = { dernier: jour, tours: 0, lents: {}, incidents: [] }
   }
 
