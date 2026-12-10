@@ -1,0 +1,12 @@
+{
+  "name": "sentinelle-sante-crm",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Sentinelle exterieure du CRM : controles toutes les 5 min, alertes Telegram.",
+  "engines": { "node": ">=20" },
+  "scripts": {
+    "essai": "node sentinelle.mjs --essai",
+    "test": "node --test tests/*.test.mjs"
+  }
+}
