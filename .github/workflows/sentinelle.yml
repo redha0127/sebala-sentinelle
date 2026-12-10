@@ -4,6 +4,10 @@
 # Réglages à poser par Reda dans le dépôt (Settings > Secrets and variables > Actions) :
 #   Secrets   : TELEGRAM_JETON (jeton du bot), TELEGRAM_CANAL (identifiant du canal « Santé CRM »)
 #   Variables : BATTEMENT_ACTIF = 1, seulement quand la session du CRM aura ajouté /api/sante-publique
+#   Ingénieur (plus tard, quand il sera branché) :
+#     Variable INGENIEUR_DEPOT = propriétaire/sebala-ingenieur-crm
+#     Secret   INGENIEUR_LECTURE_JETON = jeton GitHub en LECTURE SEULE de ce seul dépôt (contenu : lecture)
+#     → dépense du mois dans le bilan de 9 h, et « Ingénieur en pause » dans une alerte rouge si besoin.
 #
 # GitHub ne réveille pas une tâche plus souvent que toutes les 5 min : à chaque réveil, la sentinelle fait donc
 # 5 contrôles, un par minute (TOURS / INTERVALLE_S plus bas). Le réveil suivant attend la fin du précédent.
@@ -53,6 +57,8 @@ jobs:
           TELEGRAM_JETON: ${{ secrets.TELEGRAM_JETON }}
           TELEGRAM_CANAL: ${{ secrets.TELEGRAM_CANAL }}
           BATTEMENT_ACTIF: ${{ vars.BATTEMENT_ACTIF }}
+          INGENIEUR_DEPOT: ${{ vars.INGENIEUR_DEPOT }}
+          INGENIEUR_LECTURE_JETON: ${{ secrets.INGENIEUR_LECTURE_JETON }}
           ETAT_FICHIER: etat/etat.json
           TOURS: '5'
           INTERVALLE_S: '60'
@@ -72,4 +78,3 @@ jobs:
         run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/sentinelle.yml/enable"
         env:
           GH_TOKEN: ${{ github.token }}
-
