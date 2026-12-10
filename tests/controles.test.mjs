@@ -36,6 +36,26 @@ test('programme : présent = ok ; trop petit ou absent = fichier_absent', async 
   assert.equal((await controleAppli(null)).code, 'fichier_absent')
 })
 
+test('programme : la taille lue dans l\'en-tête suffit, sans télécharger le fichier', async () => {
+  const appels = []
+  const http = (longueur, status = 200) => async (url, opt = {}) => {
+    appels.push(opt.method || 'GET')
+    if (opt.method === 'HEAD') return { status, headers: { get: (n) => (n === 'content-length' ? longueur : null) }, text: async () => '' }
+    return { status: 200, headers: { get: () => null }, text: async () => GROS }
+  }
+  assert.equal((await controleAppli('/assets/a.js', http('1760840'))).ok, true)
+  assert.deepEqual(appels, ['HEAD'])
+  assert.equal((await controleAppli('/assets/a.js', http('1200'))).code, 'fichier_absent')
+  // Sans taille dans l'en-tête : on retombe sur le téléchargement complet.
+  appels.length = 0
+  assert.equal((await controleAppli('/assets/a.js', http(null))).ok, true)
+  assert.deepEqual(appels, ['HEAD', 'GET'])
+  // En-tête 404 : on vérifie par le téléchargement, qui dira la vraie erreur.
+  appels.length = 0
+  assert.equal((await controleAppli('/assets/a.js', http('1760840', 404))).ok, true)
+  assert.deepEqual(appels, ['HEAD', 'GET'])
+})
+
 test('connexion : refus poli 400 = ok ; 500 = clé de réglage absente ; page HTML = fonctions absentes', async () => {
   const api = (status, texte) => faux([['/api/login', { status, texte, methode: 'POST' }]])
   assert.equal((await controleConnexion(api(400, '{"error":"BAD_REQUEST"}'))).ok, true)
