@@ -5,7 +5,9 @@
 #   Secrets   : TELEGRAM_JETON (jeton du bot), TELEGRAM_CANAL (identifiant du canal « Santé CRM »)
 #   Variables : BATTEMENT_ACTIF = 1, seulement quand la session du CRM aura ajouté /api/sante-publique
 #
-# Limite connue de GitHub : un tour prévu « toutes les 5 min » peut partir avec quelques minutes de retard.
+# GitHub ne réveille pas une tâche plus souvent que toutes les 5 min : à chaque réveil, la sentinelle fait donc
+# 5 contrôles, un par minute (TOURS / INTERVALLE_S plus bas). Le réveil suivant attend la fin du précédent.
+# Limite connue de GitHub : un réveil prévu « toutes les 5 min » peut partir avec quelques minutes de retard.
 # C'est pour ça que la sentinelle principale est le service de surveillance (UptimeRobot) ; celle-ci est le secours.
 
 name: Sentinelle Santé CRM
@@ -30,7 +32,7 @@ jobs:
   veille:
     if: github.event.schedule != '17 6 1 * *'
     runs-on: ubuntu-latest
-    timeout-minutes: 4
+    timeout-minutes: 9
     steps:
       - uses: actions/checkout@v4
 
@@ -52,6 +54,8 @@ jobs:
           TELEGRAM_CANAL: ${{ secrets.TELEGRAM_CANAL }}
           BATTEMENT_ACTIF: ${{ vars.BATTEMENT_ACTIF }}
           ETAT_FICHIER: etat/etat.json
+          TOURS: '5'
+          INTERVALLE_S: '60'
 
       - uses: actions/cache/save@v4
         if: always()
