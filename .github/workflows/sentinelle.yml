@@ -1,0 +1,70 @@
+# Sentinelle « Santé CRM » : contrôle le CRM de l'extérieur toutes les 5 minutes et prévient sur Telegram.
+# Ce fichier vit dans un dépôt À PART (pas celui du CRM), pour que la sentinelle reste debout si le CRM tombe.
+#
+# Réglages à poser par Reda dans le dépôt (Settings > Secrets and variables > Actions) :
+#   Secrets   : TELEGRAM_JETON (jeton du bot), TELEGRAM_CANAL (identifiant du canal « Santé CRM »)
+#   Variables : BATTEMENT_ACTIF = 1, seulement quand la session du CRM aura ajouté /api/sante-publique
+#
+# Limite connue de GitHub : un tour prévu « toutes les 5 min » peut partir avec quelques minutes de retard.
+# C'est pour ça que la sentinelle principale est le service de surveillance (UptimeRobot) ; celle-ci est le secours.
+
+name: Sentinelle Santé CRM
+
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+    # Le 1er de chaque mois : garde la tâche planifiée active (GitHub l'arrête après 60 jours sans activité).
+    - cron: '17 6 1 * *'
+  workflow_dispatch: {}
+
+# Jamais deux tours en même temps (la mémoire des incidents ne doit pas se mélanger).
+concurrency:
+  group: sentinelle
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  actions: write
+
+jobs:
+  veille:
+    if: github.event.schedule != '17 6 1 * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # Mémoire du tour précédent (incident en cours, numéro du message Telegram, compteurs du bilan).
+      - uses: actions/cache/restore@v4
+        with:
+          path: etat
+          key: sentinelle-etat-${{ github.run_id }}
+          restore-keys: sentinelle-etat-
+
+      - name: Tour de contrôle
+        run: node sentinelle.mjs
+        env:
+          TELEGRAM_JETON: ${{ secrets.TELEGRAM_JETON }}
+          TELEGRAM_CANAL: ${{ secrets.TELEGRAM_CANAL }}
+          BATTEMENT_ACTIF: ${{ vars.BATTEMENT_ACTIF }}
+          ETAT_FICHIER: etat/etat.json
+
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: etat
+          key: sentinelle-etat-${{ github.run_id }}-${{ github.run_attempt }}
+
+  garder-active:
+    if: github.event.schedule == '17 6 1 * *'
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Réactiver la tâche planifiée
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/sentinelle.yml/enable"
+        env:
+          GH_TOKEN: ${{ github.token }}
