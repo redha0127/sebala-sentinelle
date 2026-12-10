@@ -35,8 +35,17 @@ export async function controleSite(http = fetch) {
 }
 
 // 2. Le fichier de l'application (le programme que le téléphone télécharge) est-il bien là ?
+//    On demande seulement son « en-tête » (HEAD) : la taille du fichier, sans le télécharger (1,7 Mo).
+//    Avec un contrôle par minute, le télécharger à chaque fois consommerait la bande passante du site pour rien.
+//    Si le serveur ne donne pas la taille, on retombe sur le téléchargement complet.
 export async function controleAppli(script, http = fetch) {
   if (!script) return resultat('appli', { ok: false, code: 'fichier_absent' })
+  const tete = await chrono(http, CONFIG.site + script, { method: 'HEAD', headers: { 'accept-encoding': 'identity' } })
+  const taille = Number(tete.rep?.headers?.get?.('content-length'))
+  if (tete.rep && tete.rep.status === 200 && Number.isFinite(taille) && taille > 0) {
+    if (taille < 50_000) return resultat('appli', { ok: false, code: 'fichier_absent', ms: tete.ms, http: 200 })
+    return resultat('appli', { ok: true, code: 'ok', ms: tete.ms, http: 200 })
+  }
   const { rep, texte, ms } = await chrono(http, CONFIG.site + script)
   if (!rep) return resultat('appli', { ok: false, code: 'injoignable', ms })
   if (rep.status !== 200) return resultat('appli', { ok: false, code: 'http', ms, http: rep.status })

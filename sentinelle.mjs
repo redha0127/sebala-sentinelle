@@ -1,6 +1,8 @@
 #!/usr/bin/env node
-// Sentinelle « Santé CRM » : un tour de contrôle, puis les messages Telegram nécessaires.
+// Sentinelle « Santé CRM » : des tours de contrôle, et après chacun les messages Telegram nécessaires.
 // Lancée toutes les 5 minutes par GitHub Actions (.github/workflows/sentinelle.yml), hors du CRM et hors du Mac.
+// GitHub ne réveille pas une tâche plus souvent que toutes les 5 min : à chaque réveil, la sentinelle fait donc
+// TOURS tours (par défaut 1), un toutes les INTERVALLE_S secondes (par défaut 60). Avec TOURS=5 : un contrôle par minute.
 //
 //   node sentinelle.mjs            tour réel (envoie sur Telegram si TELEGRAM_JETON et TELEGRAM_CANAL sont posés)
 //   node sentinelle.mjs --essai    tour réel des contrôles, messages seulement affichés (rien n'est envoyé)
@@ -28,7 +30,33 @@ async function lireEtat() {
   }
 }
 
+const attendre = (ms) => new Promise((r) => setTimeout(r, ms))
+const entier = (v, defaut, min, max) => {
+  const n = Number.parseInt(v ?? '', 10)
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : defaut
+}
+
 async function main() {
+  const tours = entier(process.env.TOURS, 1, 1, 10)
+  const intervalleMs = entier(process.env.INTERVALLE_S, 60, 10, 300) * 1000
+  let echecs = 0
+  for (let i = 0; i < tours; i += 1) {
+    const debut = Date.now()
+    if (tours > 1) console.log(`\n=== Tour ${i + 1} sur ${tours} ===`)
+    try {
+      echecs += await unTour()
+    } catch (e) {
+      // Un tour qui plante ne doit pas arrêter les suivants.
+      echecs += 1
+      console.error(`Sentinelle : erreur inattendue pendant le tour (${e?.name || 'Erreur'}).`)
+    }
+    const reste = debut + intervalleMs - Date.now()
+    if (i < tours - 1 && reste > 0) await attendre(reste)
+  }
+  process.exitCode = echecs ? 1 : 0
+}
+
+async function unTour() {
   const maintenant = new Date().toISOString()
   const resultats = await tourDeControle()
 
@@ -73,7 +101,7 @@ async function main() {
     await writeFile(fichier, JSON.stringify(etat, null, 2))
   }
   console.log(`\nTour terminé : ${resultats.filter((c) => !c.ok && !c.neutre).length} panne(s), ${actions.length} message(s) prévu(s), ${echecs} échec(s) d'envoi.`)
-  process.exitCode = echecs ? 1 : 0
+  return echecs
 }
 
 main().catch((e) => {
