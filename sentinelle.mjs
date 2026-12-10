@@ -66,7 +66,9 @@ async function main() {
     }
   }
 
-  if (!essai) {
+  // Sans Telegram (secrets pas encore posés), rien n'est parti : on ne retient rien,
+  // sinon le bilan du jour et les pannes seraient notés « envoyés » alors que personne ne les a reçus.
+  if (!essai && telegram.actif) {
     await mkdir(dirname(fichier), { recursive: true })
     await writeFile(fichier, JSON.stringify(etat, null, 2))
   }
